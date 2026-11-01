@@ -10,12 +10,14 @@ namespace CoinCatcher
         [SerializeField] private float smoothTime = 0.075f;
         [SerializeField] private float laneHalfWidth = 4.35f;
         private Rigidbody2D body;
+        private SpriteRenderer spriteRenderer;
         private float velocity;
         private float facing = 1f;
 
         private void Awake()
         {
             body = GetComponent<Rigidbody2D>();
+            spriteRenderer = GetComponent<SpriteRenderer>();
             body.bodyType = RigidbodyType2D.Dynamic;
             body.gravityScale = 0f;
             body.constraints = RigidbodyConstraints2D.FreezePositionY | RigidbodyConstraints2D.FreezeRotation;
@@ -32,17 +34,26 @@ namespace CoinCatcher
                 if (keys.dKey.isPressed || keys.rightArrowKey.isPressed) input += 1f;
             }
             if (input != 0f) facing = Mathf.Sign(input);
+            if (spriteRenderer != null) spriteRenderer.flipX = facing < 0f;
 
             Camera cam = Camera.main;
-            float halfWidth = cam != null ? cam.orthographicSize * cam.aspect : 8f;
-            float limit = Mathf.Min(laneHalfWidth, halfWidth - .8f);
+            float minX = -laneHalfWidth;
+            float maxX = laneHalfWidth;
+            if (cam != null)
+            {
+                float halfWidth = cam.orthographicSize * cam.aspect;
+                float spriteHalfWidth = spriteRenderer != null ? spriteRenderer.bounds.extents.x : .8f;
+                minX = Mathf.Max(minX, cam.transform.position.x - halfWidth + spriteHalfWidth);
+                maxX = Mathf.Min(maxX, cam.transform.position.x + halfWidth - spriteHalfWidth);
+
+                // On very narrow windows, keep the catcher centered instead of
+                // producing an invalid clamp range that can send it off-screen.
+                if (minX > maxX)
+                    minX = maxX = cam.transform.position.x;
+            }
             float nextX = Mathf.SmoothDamp(body.position.x, body.position.x + input * moveSpeed * Time.fixedDeltaTime,
                 ref velocity, smoothTime, moveSpeed, Time.fixedDeltaTime);
-            body.MovePosition(new Vector2(Mathf.Clamp(nextX, -limit, limit), body.position.y));
-
-            Vector3 scale = transform.localScale;
-            scale.x = Mathf.Lerp(scale.x, Mathf.Abs(scale.x) * facing, Time.fixedDeltaTime * 12f);
-            transform.localScale = scale;
+            body.MovePosition(new Vector2(Mathf.Clamp(nextX, minX, maxX), body.position.y));
         }
     }
 }
